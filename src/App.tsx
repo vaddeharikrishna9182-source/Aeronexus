@@ -30,11 +30,15 @@ export default function App() {
   const [activeDisruptionsCount, setActiveDisruptionsCount] = useState(0);
   const [pendingDisruptionId, setPendingDisruptionId] = useState<string | null>(null);
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setAuthToken(null);
       setUser(null);
+      setSessionNotice(
+        'Your session expired or could not be verified. Please sign in again (on Vercel, set SESSION_SECRET in Environment Variables so sessions persist across instances).',
+      );
     });
   }, []);
 
@@ -108,7 +112,9 @@ export default function App() {
       <ErrorBoundary>
         {quotaBanner}
         <LoginPage
+          sessionNotice={sessionNotice}
           onAuthenticated={(u) => {
+            setSessionNotice(null);
             setUser(u);
             setRefreshTick((t) => t + 1);
           }}

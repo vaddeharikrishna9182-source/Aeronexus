@@ -6,10 +6,11 @@ import type { SafeUser } from '../types.ts';
 const HERO_IMAGE = '/src/assets/images/aeronexus_login_hero_1797920132627.jpg';
 
 interface LoginPageProps {
+  sessionNotice?: string | null;
   onAuthenticated: (user: SafeUser) => void;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ sessionNotice, onAuthenticated }) => {
   const [mode, setMode] = useState<'login' | 'register' | 'bootstrap'>('login');
   const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
   const [checkingBootstrap, setCheckingBootstrap] = useState(true);
@@ -112,15 +113,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
           </h1>
           <p className="mt-4 text-base text-slate-300 leading-relaxed">
             Coordinate flight delays, passenger connections, gate assignments, baggage transfers,
-            and crew availability across Hyderabad (HYD), Mumbai (BOM), and Visakhapatnam (VTZ)
-            using six specialized Gemini AI agents with human-in-the-loop approval.
+            and crew availability across 46 Indian and international hub airports using Google Maps
+            tracking and six specialized Gemini AI agents with human-in-the-loop approval.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-300">
-            <span>HYD · VOHS</span>
+            <span>42 India Airports</span>
             <span aria-hidden="true">·</span>
-            <span>BOM · VABB</span>
+            <span>4 Intl Hubs</span>
             <span aria-hidden="true">·</span>
-            <span>VTZ · VOVZ</span>
+            <span>Google Maps Tracking</span>
             <span aria-hidden="true">·</span>
             <span>Six-Agent Pipeline</span>
           </div>
@@ -204,7 +205,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                     id="auth-password"
                     type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={mode === 'login' ? 6 : 8}
+                    minLength={mode === 'login' ? 1 : 8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={mode === 'login' ? 'Enter password' : 'Minimum 8 characters'}
@@ -244,6 +245,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                 </div>
               )}
 
+              {!error && sessionNotice && (
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+                  {sessionNotice}
+                </div>
+              )}
               {error && (
                 <div className="p-3 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 text-xs text-[#FCA5A5]">
                   {error}

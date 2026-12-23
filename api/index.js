@@ -2911,7 +2911,38 @@ apiRouter.post("/auth/login", rateLimit(20, 6e4), (req, res) => {
   }
   const db = getDb();
   const email = parsed.data.email.toLowerCase();
-  const user = db.users.find((u) => u.email === email);
+  let user = db.users.find((u) => u.email === email);
+  if (!user && !db.users.some((u) => u.role === "ADMIN") && process.env.ADMIN_PASSCODE) {
+    const provided = Buffer.from(parsed.data.password, "utf-8");
+    const configured = Buffer.from(process.env.ADMIN_PASSCODE, "utf-8");
+    if (provided.length === configured.length && crypto3.timingSafeEqual(provided, configured)) {
+      const { hash, salt } = hashPassword(parsed.data.password);
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      user = {
+        id: generateId("USR"),
+        email,
+        name: email.split("@")[0] || "Administrator",
+        role: "ADMIN",
+        passwordHash: hash,
+        passwordSalt: salt,
+        createdAt: now,
+        lastLoginAt: now
+      };
+      db.users.push(user);
+      saveDb();
+      addAuditLog({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: "ADMIN",
+        action: "ADMIN_PASSCODE_BOOTSTRAP",
+        category: "AUTH",
+        resourceType: "USER",
+        resourceId: user.id,
+        details: "Administrator account initialized via configured ADMIN_PASSCODE.",
+        outcome: "SUCCESS"
+      });
+    }
+  }
   if (!user || !verifyPassword(parsed.data.password, user.passwordSalt, user.passwordHash)) {
     addAuditLog({
       actorId: user?.id ?? null,
