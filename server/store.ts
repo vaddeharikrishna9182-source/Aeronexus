@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import type {
@@ -14,8 +15,11 @@ import type {
   SystemSettings,
 } from './types.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'aeronexus_data')
+  : path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'aeronexus_db.json');
+let persistenceDisabled = false;
 
 const DEFAULT_SETTINGS: SystemSettings = {
   delayThresholds: {
@@ -573,9 +577,16 @@ function buildSeedData(): DatabaseSchema {
 
 let dbCache: DatabaseSchema | null = null;
 
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+function ensureDataDir(): boolean {
+  if (persistenceDisabled) return false;
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    return true;
+  } catch {
+    persistenceDisabled = true;
+    return false;
   }
 }
 
@@ -624,11 +635,15 @@ export function getDb(): DatabaseSchema {
 }
 
 export function saveDb(): void {
-  ensureDataDir();
-  if (!dbCache) return;
-  const tmpFile = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(dbCache, null, 2), 'utf-8');
-  fs.renameSync(tmpFile, DB_FILE);
+  if (!dbCache || !ensureDataDir()) return;
+  try {
+    const tmpFile = `${DB_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(dbCache, null, 2), 'utf-8');
+    fs.renameSync(tmpFile, DB_FILE);
+  } catch {
+    // Keep operating in-memory on read-only serverless filesystems
+    persistenceDisabled = true;
+  }
 }
 
 export function generateId(prefix: string): string {

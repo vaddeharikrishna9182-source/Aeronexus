@@ -92,7 +92,9 @@ export async function apiRequest<T>(
     const msg =
       payload && typeof payload === 'object' && 'error' in payload && typeof (payload as { error: unknown }).error === 'string'
         ? (payload as { error: string }).error
-        : `Request failed with status ${response.status}`;
+        : response.status === 404 && path.startsWith('/api/')
+          ? 'API endpoint not found (404). Make sure the backend server/serverless function is deployed.'
+          : `Request failed with status ${response.status}`;
     throw new ApiError(response.status, msg);
   }
 

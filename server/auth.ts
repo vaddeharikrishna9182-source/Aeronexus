@@ -14,10 +14,21 @@ interface SessionEntry {
 }
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
-const sessions = new Map<string, SessionEntry>();
+const revokedTokens = new Set<string>();
 
 // Signing secret stays strictly in memory if env var is unset
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+
+function getSessionSecret(): string {
+  return process.env.SESSION_SECRET || EPHEMERAL_SECRET;
+}
+
+function signPayload(encodedPayload: string): string {
+  return crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(encodedPayload)
+    .digest('base64url');
+}
 
 export function hashPassword(password: string): { hash: string; salt: string } {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -48,29 +59,65 @@ export function toSafeUser(user: UserRecord): SafeUser {
 }
 
 export function createSession(user: UserRecord): string {
-  const raw = crypto.randomBytes(32).toString('hex');
-  const sig = crypto
-    .createHmac('sha256', process.env.SESSION_SECRET || EPHEMERAL_SECRET)
-    .update(raw)
-    .digest('hex')
-    .slice(0, 16);
-  const token = `${raw}.${sig}`;
   const now = Date.now();
-  sessions.set(token, {
-    token,
+  const payload = {
+    jti: crypto.randomBytes(12).toString('hex'),
     userId: user.id,
     role: user.role,
     email: user.email,
     name: user.name,
     createdAt: now,
     expiresAt: now + SESSION_TTL_MS,
-  });
-  return token;
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+  const sig = signPayload(encodedPayload);
+  return `${encodedPayload}.${sig}`;
+}
+
+export function verifySessionToken(token: string): SessionEntry | null {
+  if (!token || revokedTokens.has(token)) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encodedPayload, providedSig] = parts;
+  if (!encodedPayload || !providedSig) return null;
+
+  const expectedSig = signPayload(encodedPayload);
+  try {
+    const a = Buffer.from(providedSig, 'utf-8');
+    const b = Buffer.from(expectedSig, 'utf-8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const parsed = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf-8')) as {
+      userId: string;
+      role: UserRole;
+      email: string;
+      name: string;
+      createdAt: number;
+      expiresAt: number;
+    };
+    if (!parsed.userId || !parsed.role || !parsed.expiresAt || parsed.expiresAt < Date.now()) {
+      return null;
+    }
+    return {
+      token,
+      userId: parsed.userId,
+      role: parsed.role,
+      email: parsed.email,
+      name: parsed.name,
+      createdAt: parsed.createdAt,
+      expiresAt: parsed.expiresAt,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function deleteSession(token: string | undefined): void {
   if (!token) return;
-  sessions.delete(token);
+  revokedTokens.add(token);
+  if (revokedTokens.size > 5000) {
+    const oldest = revokedTokens.values().next().value;
+    if (oldest) revokedTokens.delete(oldest);
+  }
 }
 
 export function extractBearerToken(req: Request): string | undefined {
@@ -93,9 +140,8 @@ export function requireAuth(
     res.status(401).json({ error: 'Authentication required. Please sign in.' });
     return;
   }
-  const session = sessions.get(token);
-  if (!session || session.expiresAt < Date.now()) {
-    if (session) sessions.delete(token);
+  const session = verifySessionToken(token);
+  if (!session) {
     res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
     return;
   }
