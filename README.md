@@ -6,8 +6,7 @@ AeroNexus is a Generative AI-powered airport disruption management and recovery 
 
 🚀 Project URL
 
-https://aeronexus-sywn.vercel.app/
-
+https://aeronexus-8055.ai.studio/
 ✨ Key Features
 
 - AI-Powered Disruption Management — Uses Generative AI to analyze airport disruptions and support operational decision-making.
